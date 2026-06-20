@@ -27,24 +27,10 @@ PINOCCHIO_JOINT_ORDER = (
 )
 
 PINOCCHIO_FOOT_FRAMES = (
-    "lf_calf_link",
-    "rf_calf_ink",
-    "lb_calf_link",
-    "rb_calf_link",
-)
-
-FOOT_FRAME_NAMES = (
-    "lf_foot",
-    "rf_foot",
-    "lb_foot",
-    "rb_foot",
-)
-
-FOOT_OFFSETS = (
-    np.array([0.00270134, -0.09778530, -0.13423489], dtype=np.float64),
-    np.array([0.01400000, 0.09244062, -0.13785985], dtype=np.float64),
-    np.array([-0.00850000, -0.14850305, -0.04749628], dtype=np.float64),
-    np.array([-0.00850000, 0.14041879, -0.06946962], dtype=np.float64),
+    "lf_foot_link",
+    "rf_foot_link",
+    "lb_foot_link",
+    "rb_foot_link",
 )
 
 PINOCCHIO_FROM_MUJOCO = np.array([6, 7, 8, 0, 1, 2, 9, 10, 11, 3, 4, 5], dtype=np.int32)
@@ -62,24 +48,9 @@ class PinocchioIK:
     def __post_init__(self) -> None:
         self.robot = RobotWrapper.BuildFromURDF(str(URDF_PATH), [str(PINOCCHIO_MESH_ROOT)])
         self.model = self.robot.model
-        self.foot_ids = self._add_foot_frames()
+        self.foot_ids = [self.model.getFrameId(name) for name in PINOCCHIO_FOOT_FRAMES]
         self.data = self.model.createData()
         self.joint_id = {name: i for i, name in enumerate(PINOCCHIO_JOINT_ORDER)}
-
-    def _add_foot_frames(self) -> list[int]:
-        foot_ids: list[int] = []
-        for calf_frame_name, foot_frame_name, offset in zip(PINOCCHIO_FOOT_FRAMES, FOOT_FRAME_NAMES, FOOT_OFFSETS):
-            calf_frame_id = self.model.getFrameId(calf_frame_name)
-            calf_frame = self.model.frames[calf_frame_id]
-            foot_frame = pin.Frame(
-                foot_frame_name,
-                calf_frame.parentJoint,
-                calf_frame_id,
-                pin.SE3(np.eye(3), offset),
-                pin.FrameType.OP_FRAME,
-            )
-            foot_ids.append(self.model.addFrame(foot_frame))
-        return foot_ids
 
     def solve(
         self,

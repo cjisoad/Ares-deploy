@@ -10,40 +10,42 @@ ROOT = Path(__file__).resolve().parents[2]
 URDF_PATH = ROOT / "model" / "Ares" / "urdf" / "Ares.urdf"
 MESH_DIR = ROOT / "model" / "Ares" / "meshes"
 OUTPUT_PATH = ROOT / "Ares_mujoco_deploy" / "assets" / "Ares.xml"
+STAND_BASE_HEIGHT = 0.32
+CROUCH_BASE_HEIGHT = 0.45
 
 STAND_POSE = [
-    0.10,
-    0.17,
-    0.04,
-    -0.02,
-    -0.25,
-    -0.04,
-    -0.05,
-    0.44,
-    -0.87,
-    0.16,
-    0.04,
-    0.25,
+    0.0916,
+    -0.1368,
+    0.0355,
+    -0.0258,
+    -0.0159,
+    -0.0640,
+    -0.0504,
+    0.2712,
+    -0.9024,
+    0.2263,
+    0.1362,
+    0.2655,
 ]
 CROUCH_POSE = [
     0.10,
-    -1.33,
-    0.60,
-    -0.02,
-    1.40,
-    -0.70,
+    -1.82,
+    0.80,
+    -0.00,
+    1.71,
+    -0.81,
     -0.05,
-    -1.24,
-    -0.35,
-    0.16,
-    1.72,
-    -0.25,
+    -1.34,
+    -0.33,
+    0.18,
+    2.00,
+    -0.41,
 ]
-FOOT_SITE_POS = {
-    "lf_calf_link": [0.00270134, -0.0977853, -0.13423489],
-    "rf_calf_ink": [0.014, 0.09244062, -0.13785985],
-    "lb_calf_link": [-0.0085, -0.14850305, -0.04749628],
-    "rb_calf_link": [-0.0085, 0.14041879, -0.06946962],
+FOOT_LINK_NAMES = {
+    "lf_foot_link",
+    "rf_foot_link",
+    "lb_foot_link",
+    "rb_foot_link",
 }
 
 
@@ -72,6 +74,15 @@ def rpy_to_quat(rpy: list[float]) -> list[float]:
 
 def fmt(vals: list[float]) -> str:
     return " ".join(f"{v:.8g}" for v in vals)
+
+
+def origin_attrs(element: ET.Element | None) -> tuple[list[float], list[float]]:
+    if element is None:
+        return [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
+    return (
+        parse_floats(element.attrib.get("xyz", "0 0 0"), 3),
+        parse_floats(element.attrib.get("rpy", "0 0 0"), 3),
+    )
 
 
 def find_mass_element(inertial: ET.Element) -> ET.Element | None:
@@ -134,13 +145,14 @@ def main() -> None:
             origin = joint.find("origin").attrib
             pos = parse_floats(origin.get("xyz", "0 0 0"), 3)
             quat = rpy_to_quat(parse_floats(origin.get("rpy", "0 0 0"), 3))
-            axis = joint.find("axis").attrib["xyz"]
-            limits = joint.find("limit").attrib
             out.append(f'{pad}<body name="{link_name}" pos="{fmt(pos)}" quat="{fmt(quat)}">')
-            out.append(
-                f'{pad}  <joint name="{joint.attrib["name"]}" type="hinge" axis="{axis}" '
-                f'limited="true" range="{limits["lower"]} {limits["upper"]}"/>'
-            )
+            if joint.attrib.get("type") != "fixed":
+                axis = joint.find("axis").attrib["xyz"]
+                limits = joint.find("limit").attrib
+                out.append(
+                    f'{pad}  <joint name="{joint.attrib["name"]}" type="hinge" axis="{axis}" '
+                    f'limited="true" range="{limits["lower"]} {limits["upper"]}"/>'
+                )
         inertial = link.find("inertial")
         if inertial is not None:
             origin = inertial.find("origin").attrib
@@ -172,11 +184,19 @@ def main() -> None:
                 f'pos="{fmt(parse_floats(origin.get("xyz", "0 0 0"), 3))}" '
                 f'euler="{fmt(parse_floats(origin.get("rpy", "0 0 0"), 3))}" rgba="{fmt(rgba)}" contype="2" conaffinity="1"/>'
             )
-            if link_name in FOOT_SITE_POS:
-                out.append(
-                    f'{pad}  <site name="{link_name}_foot_site" pos="{fmt(FOOT_SITE_POS[link_name])}" size="0.005" '
-                    'rgba="0 0 0 0"/>'
-                )
+        for collision_index, collision in enumerate(link.findall("collision")):
+            sphere = collision.find("./geometry/sphere")
+            if sphere is None:
+                continue
+            pos, rpy = origin_attrs(collision.find("origin"))
+            suffix = "collision" if collision_index == 0 else f"collision_{collision_index}"
+            out.append(
+                f'{pad}  <geom name="{link_name}_{suffix}" type="sphere" '
+                f'size="{float(sphere.attrib["radius"]):.8g}" pos="{fmt(pos)}" '
+                f'euler="{fmt(rpy)}" contype="2" conaffinity="1"/>'
+            )
+        if link_name in FOOT_LINK_NAMES:
+            out.append(f'{pad}  <site name="{link_name}_site" pos="0 0 0" size="0.005" rgba="0 0 0 0"/>')
         for child_joint in children.get(link_name, []):
             out.extend(body_block(child_joint.find("child").attrib["link"], indent + 2))
         out.append(f"{pad}</body>")
@@ -190,6 +210,8 @@ def main() -> None:
     lines.append("  </sensor>")
     lines.append("  <actuator>")
     for joint in joints:
+        if joint.attrib.get("type") == "fixed":
+            continue
         limits = joint.find("limit").attrib
         lines.append(
             f'    <motor name="{joint.attrib["name"]}_motor" joint="{joint.attrib["name"]}" '
@@ -197,8 +219,8 @@ def main() -> None:
         )
     lines.append("  </actuator>")
     lines.append("  <keyframe>")
-    lines.append(f'    <key name="stand" qpos="0 0 0.8 1 0 0 0 {fmt(STAND_POSE)}"/>')
-    lines.append(f'    <key name="crouch" qpos="0 0 0.45 1 0 0 0 {fmt(CROUCH_POSE)}"/>')
+    lines.append(f'    <key name="stand" qpos="0 0 {STAND_BASE_HEIGHT:.8g} 1 0 0 0 {fmt(STAND_POSE)}"/>')
+    lines.append(f'    <key name="crouch" qpos="0 0 {CROUCH_BASE_HEIGHT:.8g} 1 0 0 0 {fmt(CROUCH_POSE)}"/>')
     lines.append("  </keyframe>")
     lines.append("</mujoco>")
 

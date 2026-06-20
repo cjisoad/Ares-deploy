@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from sim.ares_mujoco_simulation import DT
+from sim.ares_constants import DT
 
 
 LEG_NAMES = ("lf", "rf", "lb", "rb")

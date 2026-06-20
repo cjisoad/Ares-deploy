@@ -36,11 +36,11 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
+        xyz="0 0 -0.020000"
         rpy="0 0 0" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/base_link.STL" />
+        <box
+          size="0.520000 0.200000 0.110000" />
       </geometry>
     </collision>
   </link>
@@ -76,11 +76,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="0.058823 -0.004514 0.000174"
+        rpy="1.567677 -0.000277 1.482267" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/lf_hip_link.STL" />
+        <cylinder
+          length="0.115000"
+          radius="0.045000" />
       </geometry>
     </collision>
   </link>
@@ -97,7 +98,7 @@
     <axis
       xyz="1 0 0" />
     <limit
-      lower="-0.5"
+      lower="-0.50"
       upper="1.57"
       effort="17"
       velocity="300" />
@@ -111,12 +112,12 @@
       <mass
         value="0.303000" />
       <inertia
-        ixx="0.000518"
-        ixy="0.000253"
-        ixz="0.000493"
-        iyy="0.001870"
-        iyz="0.000103"
-        izz="0.001659" />
+        ixx="0.001865"
+        ixy="-0.000245"
+        ixz="0.000117"
+        iyy="0.000646"
+        iyz="0.000611"
+        izz="0.001526" />
     </inertial>
     <visual>
       <origin
@@ -134,11 +135,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="0.050188 0.062520 -0.073693"
+        rpy="0.731144 -0.097035 -0.086684" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/lf_thigh_link.STL" />
+        <cylinder
+          length="0.255000"
+          radius="0.038000" />
       </geometry>
     </collision>
   </link>
@@ -155,8 +157,8 @@
     <axis
       xyz="-0.99645 0 0.084242" />
     <limit
-      lower="-2.35"
-      upper="2.35"
+      lower="-2.00"
+      upper="3.14"
       effort="17"
       velocity="300" />
   </joint>
@@ -169,12 +171,12 @@
       <mass
         value="0.15779" />
       <inertia
-        ixx="0.000294"
-        ixy="-0.000010"
-        ixz="0.000196"
-        iyy="0.000466"
-        iyz="0.000013"
-        izz="0.000184" />
+        ixx="0.000466"
+        ixy="0.000007"
+        ixz="0.000015"
+        iyy="0.000367"
+        iyz="-0.000158"
+        izz="0.000110" />
     </inertial>
     <visual>
       <origin
@@ -192,11 +194,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="-0.003574 -0.046659 -0.052950"
+        rpy="-0.719727 0.016660 -0.014602" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/lf_calf_link.STL" />
+        <cylinder
+          length="0.180000"
+          radius="0.018000" />
       </geometry>
     </collision>
   </link>
@@ -213,10 +216,48 @@
     <axis
       xyz="-0.99645 0 0.084242" />
     <limit
-      lower="-0.9"
-      upper="0.75"
+      lower="-0.90"
+      upper="0.80"
       effort="17"
       velocity="300" />
+  </joint>
+  <link
+    name="lf_foot_link">
+    <inertial>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <mass
+        value="0.02" />
+      <inertia
+        ixx="0.000003872"
+        ixy="0"
+        ixz="0"
+        iyy="0.000003872"
+        iyz="0"
+        izz="0.000003872" />
+    </inertial>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="1.57079632679 0 0" />
+      <geometry>
+        <sphere
+          radius="0.022" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="lf_foot_joint"
+    type="fixed"
+    dont_collapse="true">
+    <origin
+      xyz="-0.006323 -0.112639 -0.126506"
+      rpy="0 0 0" />
+    <parent
+      link="lf_calf_link" />
+    <child
+      link="lf_foot_link" />
   </joint>
   <link
     name="rf_hip_link">
@@ -229,10 +270,10 @@
       <inertia
         ixx="0.000349"
         ixy="-0.000068"
-        ixz="0.0"
+        ixz="-0.000006"
         iyy="0.000641"
-        iyz="0.0"
-        izz="0.000534" />
+        iyz="0.000009"
+        izz="0.000535" />
     </inertial>
     <visual>
       <origin
@@ -250,11 +291,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="0.058371 0.005090 0.000263"
+        rpy="1.564730 0.000639 1.675793" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/rf_hip_link.STL" />
+        <cylinder
+          length="0.115000"
+          radius="0.045000" />
       </geometry>
     </collision>
   </link>
@@ -272,7 +314,7 @@
       xyz="1 0 0" />
     <limit
       lower="-1.57"
-      upper="0.5"
+      upper="0.50"
       effort="17"
       velocity="300" />
   </joint>
@@ -285,12 +327,12 @@
       <mass
         value="0.303380" />
       <inertia
-        ixx="0.000445"
-        ixy="-0.000265"
-        ixz="-0.000392"
-        iyy="0.001870"
-        iyz="0.000066"
-        izz="0.001732" />
+        ixx="0.001883"
+        ixy="0.000192"
+        ixz="0.000085"
+        iyy="0.000640"
+        iyz="-0.000625"
+        izz="0.001515" />
     </inertial>
     <visual>
       <origin
@@ -308,11 +350,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="0.056215 -0.066061 -0.065349"
+        rpy="-0.799441 -0.133624 0.136174" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/rf_thigh_link.STL" />
+        <cylinder
+          length="0.255000"
+          radius="0.038000" />
       </geometry>
     </collision>
   </link>
@@ -329,8 +372,8 @@
     <axis
       xyz="-1 0 0" />
     <limit
-      lower="-2.35"
-      upper="2.35"
+      lower="-3.14"
+      upper="2.00"
       effort="17"
       velocity="300" />
   </joint>
@@ -343,12 +386,12 @@
       <mass
         value="0.15779" />
       <inertia
-        ixx="0.000375"
-        ixy="0.000007"
-        ixz="0.000152"
-        iyy="0.000466"
-        iyz="0.000015"
-        izz="0.000103" />
+        ixx="0.000465"
+        ixy="-0.000006"
+        ixz="0.000017"
+        iyy="0.000401"
+        iyz="0.000123"
+        izz="0.000077" />
     </inertial>
     <visual>
       <origin
@@ -366,11 +409,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="0.000900 0.044251 -0.055088"
+        rpy="0.678288 -0.032149 -0.025897" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/rf_calf_ink.STL" />
+        <cylinder
+          length="0.180000"
+          radius="0.018000" />
       </geometry>
     </collision>
   </link>
@@ -387,10 +431,48 @@
     <axis
       xyz="-1 0 0" />
     <limit
-      lower="-0.7"
-      upper="0.9"
+      lower="-0.81"
+      upper="0.77"
       effort="17"
       velocity="300" />
+  </joint>
+  <link
+    name="rf_foot_link">
+    <inertial>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <mass
+        value="0.02" />
+      <inertia
+        ixx="0.000003872"
+        ixy="0"
+        ixz="0"
+        iyy="0.000003872"
+        iyz="0"
+        izz="0.000003872" />
+    </inertial>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="1.57079632679 0 0" />
+      <geometry>
+        <sphere
+          radius="0.022" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="rf_foot_joint"
+    type="fixed"
+    dont_collapse="true">
+    <origin
+      xyz="0.004357 0.105339 -0.132726"
+      rpy="0 0 0" />
+    <parent
+      link="rf_calf_ink" />
+    <child
+      link="rf_foot_link" />
   </joint>
   <link
     name="lb_hip_link">
@@ -403,9 +485,9 @@
       <inertia
         ixx="0.000349"
         ixy="-0.000067"
-        ixz="0.0"
+        ixz="-0.000003"
         iyy="0.000641"
-        iyz="0.0"
+        iyz="0.000005"
         izz="0.000534" />
     </inertial>
     <visual>
@@ -424,11 +506,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="0.058823 0.004497 0.000426"
+        rpy="1.562169 0.000763 1.658954" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/lb_hip_link.STL" />
+        <cylinder
+          length="0.115000"
+          radius="0.045000" />
       </geometry>
     </collision>
   </link>
@@ -446,7 +529,7 @@
       xyz="1 0 0" />
     <limit
       lower="-1.57"
-      upper="0.5"
+      upper="0.50"
       effort="17"
       velocity="300" />
   </joint>
@@ -459,12 +542,12 @@
       <mass
         value="0.713000" />
       <inertia
-        ixx="0.001156"
-        ixy="0.000298"
-        ixz="-0.000991"
-        iyy="0.002863"
-        iyz="0.000175"
-        izz="0.002142" />
+        ixx="0.002892"
+        ixy="-0.000151"
+        ixz="0.000191"
+        iyy="0.002016"
+        iyz="0.001058"
+        izz="0.001260" />
     </inertial>
     <visual>
       <origin
@@ -482,11 +565,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="0.053774 0.079801 -0.051264"
+        rpy="-2.122627 -0.076987 -0.124288" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/lb_thigh_link.STL" />
+        <cylinder
+          length="0.255000"
+          radius="0.038000" />
       </geometry>
     </collision>
   </link>
@@ -503,8 +587,8 @@
     <axis
       xyz="-0.99882 0 0.048575" />
     <limit
-      lower="-2.35"
-      upper="2.35"
+      lower="-2.00"
+      upper="3.14"
       effort="17"
       velocity="300" />
   </joint>
@@ -517,12 +601,12 @@
       <mass
         value="0.15779" />
       <inertia
-        ixx="0.000047"
-        ixy="-0.000016"
-        ixz="0.000068"
-        iyy="0.000466"
-        iyz="0.000003"
-        izz="0.0004307" />
+        ixx="0.000466"
+        ixy="0.000016"
+        ixz="-0.000003"
+        iyy="0.000050"
+        iyz="0.000076"
+        izz="0.000428" />
     </inertial>
     <visual>
       <origin
@@ -540,11 +624,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="0.000900 -0.069628 -0.012028"
+        rpy="-1.398747 -0.007071 0.040669" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/lb_calf_link.STL" />
+        <cylinder
+          length="0.180000"
+          radius="0.018000" />
       </geometry>
     </collision>
   </link>
@@ -561,10 +646,48 @@
     <axis
       xyz="-1 0 0" />
     <limit
-      lower="-1.65"
-      upper="-0.13"
+      lower="-1.86"
+      upper="-0.16"
       effort="17"
       velocity="300" />
+  </joint>
+  <link
+    name="lb_foot_link">
+    <inertial>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <mass
+        value="0.02" />
+      <inertia
+        ixx="0.000003872"
+        ixy="0"
+        ixz="0"
+        iyy="0.000003872"
+        iyz="0"
+        izz="0.000003872" />
+    </inertial>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="1.57079632679 0 0" />
+      <geometry>
+        <sphere
+          radius="0.022" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="lb_foot_joint"
+    type="fixed"
+    dont_collapse="true">
+    <origin
+      xyz="0.004357 -0.167141 -0.027863"
+      rpy="0 0 0" />
+    <parent
+      link="lb_calf_link" />
+    <child
+      link="lb_foot_link" />
   </joint>
   <link
     name="rb_hip_link">
@@ -576,11 +699,11 @@
         value="0.518000" />
       <inertia
         ixx="0.000349"
-        ixy="0.000068"
-        ixz="0.0"
-        iyy="0.000641"
-        iyz="0.0"
-        izz="0.000534" />
+        ixy="0.000067"
+        ixz="-0.000006"
+        iyy="0.000640"
+        iyz="-0.000010"
+        izz="0.000535" />
     </inertial>
     <visual>
       <origin
@@ -598,11 +721,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="0.058371 -0.005043 0.000741"
+        rpy="1.556176 -0.001528 1.466662" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/rb_hip_link.STL" />
+        <cylinder
+          length="0.115000"
+          radius="0.045000" />
       </geometry>
     </collision>
   </link>
@@ -619,8 +743,8 @@
     <axis
       xyz="1 0 0" />
     <limit
-      lower="-0.5"
-      upper="1.57"
+      lower="-0.50"
+      upper="3.14"
       effort="17"
       velocity="300" />
   </joint>
@@ -633,12 +757,12 @@
       <mass
         value="0.303380" />
       <inertia
-        ixx="0.001513"
-        ixy="0.000135"
-        ixz="-0.000623"
-        iyy="0.001869"
-        iyz="-0.000238"
-        izz="0.000664" />
+        ixx="0.001898"
+        ixy="0.000082"
+        ixz="0.000123"
+        iyy="0.001466"
+        iyz="-0.000659"
+        izz="0.000673" />
     </inertial>
     <visual>
       <origin
@@ -656,11 +780,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="0.040685 -0.048566 -0.088538"
+        rpy="-0.541583 -0.030650 0.018434" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/rb_thigh_link.STL" />
+        <cylinder
+          length="0.255000"
+          radius="0.038000" />
       </geometry>
     </collision>
   </link>
@@ -677,8 +802,8 @@
     <axis
       xyz="-0.98055 0 0.19625" />
     <limit
-      lower="-2.35"
-      upper="2.35"
+      lower="-3.14"
+      upper="2.00"
       effort="17"
       velocity="300" />
   </joint>
@@ -691,12 +816,12 @@
       <mass
         value="0.15779" />
       <inertia
-        ixx="0.000076"
-        ixy="0.000016"
-        ixz="0.000123"
-        iyy="0.000466"
-        iyz="-0.000005"
-        izz="0.00040158" />
+        ixx="0.000466"
+        ixy="-0.000007"
+        ixz="0.000015"
+        iyy="0.000375"
+        iyz="0.000152"
+        izz="0.000103" />
     </inertial>
     <visual>
       <origin
@@ -714,11 +839,12 @@
     </visual>
     <collision>
       <origin
-        xyz="0 0 0"
-        rpy="0 0 0" />
+        xyz="0.000900 0.067022 -0.022380"
+        rpy="-1.891682 -0.013026 -0.039171" />
       <geometry>
-        <mesh
-          filename="package://Ares/meshes/rb_calf_link.STL" />
+        <cylinder
+          length="0.180000"
+          radius="0.018000" />
       </geometry>
     </collision>
   </link>
@@ -735,9 +861,47 @@
     <axis
       xyz="-1 0 0" />
     <limit
-      lower="-0.45"
-      upper="1.35"
+      lower="-0.41"
+      upper="1.15"
       effort="17"
       velocity="300" />
+  </joint>
+  <link
+    name="rb_foot_link">
+    <inertial>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <mass
+        value="0.02" />
+      <inertia
+        ixx="0.000003872"
+        ixy="0"
+        ixz="0"
+        iyy="0.000003872"
+        iyz="0"
+        izz="0.000003872" />
+    </inertial>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="1.57079632679 0 0" />
+      <geometry>
+        <sphere
+          radius="0.022" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="rb_foot_joint"
+    type="fixed"
+    dont_collapse="true">
+    <origin
+      xyz="0.004357 0.160405 -0.054612"
+      rpy="0 0 0" />
+    <parent
+      link="rb_calf_link" />
+    <child
+      link="rb_foot_link" />
   </joint>
 </robot>

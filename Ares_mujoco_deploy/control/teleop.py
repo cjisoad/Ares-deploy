@@ -3,8 +3,20 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import threading
 
-import glfw
 import numpy as np
+
+try:
+    import glfw
+except ModuleNotFoundError:
+    glfw = None
+
+KEY_W = ord("W") if glfw is None else glfw.KEY_W
+KEY_X = ord("X") if glfw is None else glfw.KEY_X
+KEY_A = ord("A") if glfw is None else glfw.KEY_A
+KEY_D = ord("D") if glfw is None else glfw.KEY_D
+KEY_Q = ord("Q") if glfw is None else glfw.KEY_Q
+KEY_E = ord("E") if glfw is None else glfw.KEY_E
+KEY_SPACE = 32 if glfw is None else glfw.KEY_SPACE
 
 
 @dataclass
@@ -33,33 +45,33 @@ class VelocityTeleop:
 
     def handle_key(self, key: int) -> None:
         with self._lock:
-            if key == glfw.KEY_W:
+            if key == KEY_W:
                 self._command.horizontal_velocity[0] = self._clip(
                     self._command.horizontal_velocity[0] + self.step
                 )
-            elif key == glfw.KEY_X:
+            elif key == KEY_X:
                 self._command.horizontal_velocity[0] = self._clip(
                     self._command.horizontal_velocity[0] - self.step
                 )
-            elif key == glfw.KEY_A:
+            elif key == KEY_A:
                 self._command.horizontal_velocity[1] = self._clip(
                     self._command.horizontal_velocity[1] + self.step
                 )
-            elif key == glfw.KEY_D:
+            elif key == KEY_D:
                 self._command.horizontal_velocity[1] = self._clip(
                     self._command.horizontal_velocity[1] - self.step
                 )
-            elif key == glfw.KEY_Q:
+            elif key == KEY_Q:
                 self._command.yaw_rate = self._clip(
                     self._command.yaw_rate + self.yaw_step,
                     self.max_yaw_rate,
                 )
-            elif key == glfw.KEY_E:
+            elif key == KEY_E:
                 self._command.yaw_rate = self._clip(
                     self._command.yaw_rate - self.yaw_step,
                     self.max_yaw_rate,
                 )
-            elif key == glfw.KEY_SPACE:
+            elif key == KEY_SPACE:
                 self._command.horizontal_velocity[:] = 0.0
                 self._command.yaw_rate = 0.0
 

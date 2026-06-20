@@ -14,6 +14,8 @@ state_machine:
   crouch_duration: 3.0
   kp: 45.0
   kd: 2.0
+  damping_kp: 25.0
+  damping_kd: 3.0
 
 position_control:
   kp: 30.0
@@ -34,9 +36,17 @@ position_control:
   tilt_compensation_gain: 0.8
   max_tilt_compensation: 0.4
 
+rl_control:
+  policy_path: /home/eden/Ares_deploy/archive/rl_training/logs/rsl_rl/ares_flat/2026-06-12_17-23-30/exported/policy.onnx
+  policy_dt: 0.02
+  kp: 60.0
+  kd: 6.0
+  action_clip: 100.0
+
 startup:
   auto_stand: false
   auto_position: false
+  auto_rl: false
   command_vx: 0.0
   command_vy: 0.0
   command_yaw_rate: 0.0

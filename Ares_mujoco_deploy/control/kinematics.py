@@ -5,14 +5,14 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
-from sim.ares_mujoco_simulation import DEFAULT_BASE_QUAT, JOINT_ORDER, STAND_POSE
+from sim.ares_mujoco_simulation import DEFAULT_BASE_HEIGHT, DEFAULT_BASE_QUAT, JOINT_ORDER, STAND_POSE
 
 
 FOOT_SITE_NAMES = (
-    "lf_calf_link_foot_site",
-    "rf_calf_ink_foot_site",
-    "lb_calf_link_foot_site",
-    "rb_calf_link_foot_site",
+    "lf_foot_link_site",
+    "rf_foot_link_site",
+    "lb_foot_link_site",
+    "rb_foot_link_site",
 )
 
 
@@ -35,7 +35,7 @@ class AresKinematics:
         if missing:
             raise ValueError(f"Missing foot sites in MJCF: {', '.join(missing)}")
 
-    def foot_positions(self, joint_pos: np.ndarray, base_height: float = 0.8) -> np.ndarray:
+    def foot_positions(self, joint_pos: np.ndarray, base_height: float = DEFAULT_BASE_HEIGHT) -> np.ndarray:
         data = self._data_for_pose(joint_pos, base_height)
         base_pos = data.xpos[mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "base_link")]
         foot_positions = np.zeros((3, 4), dtype=np.float32)
@@ -48,7 +48,7 @@ class AresKinematics:
         target_feet: np.ndarray,
         seed: np.ndarray,
         iterations: int = 4,
-        base_height: float = 0.8,
+        base_height: float = DEFAULT_BASE_HEIGHT,
     ) -> np.ndarray:
         q = np.asarray(seed, dtype=np.float32).reshape(12).copy()
         q_ref = q.copy()
@@ -95,5 +95,5 @@ class AresKinematics:
         return data
 
 
-def default_foot_locations(model: mujoco.MjModel, base_height: float = 0.8) -> np.ndarray:
+def default_foot_locations(model: mujoco.MjModel, base_height: float = DEFAULT_BASE_HEIGHT) -> np.ndarray:
     return AresKinematics(model).foot_positions(STAND_POSE, base_height)

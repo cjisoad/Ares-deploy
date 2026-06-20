@@ -3,25 +3,29 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass
+import math
 from pathlib import Path
 from typing import Any
 
-import mujoco
 import numpy as np
 
 from robot_io.rs02.config import require_section
-from robot_io.rs02.controller import MotorConfig, RS02MitController
+from robot_io.rs02.controller import ChannelConfig, MotorConfig, RS02CanHubController
 from robot_io.rs02.protocol import (
     KD_MAX,
     KP_MAX,
     T_MAX,
     TimedMotorFeedback,
-    MotorFeedback,
-    RS02MitCommand,
+    MitCommand,
     clamp,
 )
+from robot_io.rs02.zero_all_legs import ZeroConfig, build_zero_targets, drive_all_to_zero
 from robot_io.types import MitJointCommand, RobotState
-from sim.ares_mujoco_simulation import DEFAULT_BASE_QUAT, JOINT_ORDER, MODEL_PATH
+from sim.ares_constants import CROUCH_POSE, JOINT_ORDER
+
+
+ROOT = Path(__file__).resolve().parents[2]
+MODEL_PATH = ROOT / "assets" / "Ares.xml"
 
 
 @dataclass(frozen=True)
@@ -36,12 +40,13 @@ class JointMotorMapping:
     joint_max: float | None
     motor_min: float | None
     motor_max: float | None
+    zero_joint_angle: float
 
     def joint_to_motor_angle(self, angle: float) -> float:
-        return self.sign * angle + self.zero_offset
+        return self.sign * (angle - self.zero_joint_angle) + self.zero_offset
 
     def motor_to_joint_angle(self, angle: float) -> float:
-        return self.sign * (angle - self.zero_offset)
+        return self.sign * (angle - self.zero_offset) + self.zero_joint_angle
 
     def joint_to_motor_velocity(self, velocity: float) -> float:
         return self.sign * velocity
@@ -63,11 +68,19 @@ class JointMotorMapping:
         return angle
 
 
+def wrap_angle_near(angle: float, reference: float) -> float:
+    return float(reference + math.remainder(float(angle) - float(reference), 2.0 * math.pi))
+
+
 def build_mappings(config: dict[str, Any]) -> list[JointMotorMapping]:
     joints = require_section(config, "joints")
+    state = require_section(config, "state")
+    motor_zero_pose = str(state.get("motor_zero_pose", "crouch"))
+    if motor_zero_pose != "crouch":
+        raise ValueError("Only motor_zero_pose='crouch' is supported")
     mappings: list[JointMotorMapping] = []
     seen_motor_ids: set[int] = set()
-    for joint_name in JOINT_ORDER:
+    for joint_index, joint_name in enumerate(JOINT_ORDER):
         cfg = joints.get(joint_name)
         if not isinstance(cfg, dict):
             raise ValueError(f"Missing RS02 joint mapping for {joint_name}")
@@ -89,6 +102,7 @@ def build_mappings(config: dict[str, Any]) -> list[JointMotorMapping]:
                 joint_max=None if cfg.get("joint_max") is None else float(cfg["joint_max"]),
                 motor_min=None if cfg.get("motor_min") is None else float(cfg["motor_min"]),
                 motor_max=None if cfg.get("motor_max") is None else float(cfg["motor_max"]),
+                zero_joint_angle=float(cfg.get("zero_joint_angle", CROUCH_POSE[joint_index])),
             )
         )
     return mappings
@@ -101,11 +115,86 @@ def build_motor_configs(mappings: list[JointMotorMapping], default_kd: float) ->
             name=mapping.motor_name,
             motor_id=mapping.motor_id,
             enabled=mapping.enabled,
-            default_command=RS02MitCommand(kd=default_kd),
+            default_command=MitCommand(kd=default_kd),
             angle_min=mapping.motor_min,
             angle_max=mapping.motor_max,
         )
     return result
+
+
+def build_channels(config: dict[str, Any]) -> tuple[ChannelConfig, ...]:
+    interface = require_section(config, "interface")
+    channels_cfg = interface.get("channels")
+    if not isinstance(channels_cfg, dict):
+        raise ValueError("RS02 CANHub live backend requires interface.channels")
+    names = (
+        ("lf", "Left Front"),
+        ("rf", "Right Front"),
+        ("lb", "Left Rear"),
+        ("rb", "Right Rear"),
+    )
+    channels: list[ChannelConfig] = []
+    for key, display_name in names:
+        section = channels_cfg.get(key)
+        if not isinstance(section, dict):
+            raise ValueError(f"Missing RS02 CANHub channel config: interface.channels.{key}")
+        motor_ids = section.get("motor_ids")
+        if not isinstance(motor_ids, list | tuple) or not motor_ids:
+            raise ValueError(f"interface.channels.{key}.motor_ids must be a non-empty list")
+        channels.append(
+            ChannelConfig(
+                interface=str(section["interface"]),
+                motor_ids=tuple(int(motor_id) & 0xFF for motor_id in motor_ids),
+                name=str(section.get("name", display_name)),
+            )
+        )
+    return tuple(channels)
+
+
+def build_zero_config(config: dict[str, Any]) -> ZeroConfig:
+    zeroing = config.get("zeroing", {})
+    if zeroing is None:
+        zeroing = {}
+    if not isinstance(zeroing, dict):
+        raise ValueError("RS02 zeroing config must be a mapping")
+    values: dict[str, float | int] = {}
+    key_map = {
+        "control_hz": "control_hz",
+        "status_hz": "status_hz",
+        "max_velocity": "max_velocity_rad_s",
+        "max_velocity_rad_s": "max_velocity_rad_s",
+        "max_acceleration": "max_acceleration_rad_s2",
+        "max_acceleration_rad_s2": "max_acceleration_rad_s2",
+        "kp": "kp",
+        "kd": "kd",
+        "target_tolerance": "target_tolerance",
+        "velocity_tolerance": "velocity_tolerance",
+        "feedback_timeout": "feedback_timeout",
+        "stall_timeout": "stall_timeout",
+        "post_zero_damping": "post_zero_damping_s",
+        "post_zero_damping_s": "post_zero_damping_s",
+        "settle_count": "settle_count",
+        "progress_epsilon": "progress_epsilon",
+    }
+    for key, target in key_map.items():
+        if key in zeroing and zeroing[key] is not None:
+            values[target] = zeroing[key]
+    return ZeroConfig(**values)
+
+
+def build_enabled_zero_targets(config: dict[str, Any]):
+    channels = build_channels(config)
+    enabled_motor_ids = {mapping.motor_id for mapping in build_mappings(config) if mapping.enabled}
+    enabled_channels = tuple(
+        ChannelConfig(
+            interface=channel.interface,
+            motor_ids=tuple(motor_id for motor_id in channel.motor_ids if (int(motor_id) & 0xFF) in enabled_motor_ids),
+            name=channel.name,
+        )
+        for channel in channels
+    )
+    enabled_channels = tuple(channel for channel in enabled_channels if channel.motor_ids)
+    return build_zero_targets(enabled_channels)
 
 
 class RS02HardwareBackend:
@@ -124,6 +213,8 @@ class RS02HardwareBackend:
     ) -> None:
         self.config = config
         self.live = live
+        import mujoco
+
         self.model = mujoco.MjModel.from_xml_path(str(model_path))
         self.dof_num = 12
         self.step_count = 0
@@ -134,10 +225,14 @@ class RS02HardwareBackend:
         self.command = MitJointCommand.from_arrays(
             self.dof_num,
             kp=np.zeros(self.dof_num, dtype=np.float32),
-            q_des=np.zeros(self.dof_num, dtype=np.float32),
+            q_des=CROUCH_POSE,
             kd=np.zeros(self.dof_num, dtype=np.float32),
         )
-        self.joint_pos = np.zeros(self.dof_num, dtype=np.float32)
+        self.motor_pos = np.array(
+            [mapping.joint_to_motor_angle(float(CROUCH_POSE[index])) for index, mapping in enumerate(self.mappings)],
+            dtype=np.float32,
+        )
+        self.joint_pos = CROUCH_POSE.copy()
         self.joint_vel = np.zeros(self.dof_num, dtype=np.float32)
         self.joint_tau = np.zeros(self.dof_num, dtype=np.float32)
         self.base_pos = np.zeros(3, dtype=np.float32)
@@ -158,10 +253,17 @@ class RS02HardwareBackend:
         self.command_timeout = float(safety.get("command_timeout", 0.25))
         self.default_kd = float(safety.get("default_damping_kd", 0.2))
         self.last_command_time = time.monotonic()
-        self.controller: RS02MitController | None = None
+        self.channels = build_channels(config)
+        self.zero_config = build_zero_config(config)
+        self.zeroing_enabled = bool(config.get("zeroing", {}).get("enabled", True))
+        self.controller: RS02CanHubController | None = None
         if self.live:
-            self.controller = RS02MitController(
-                config=interface,
+            self.controller = RS02CanHubController(
+                channels=self.channels,
+                master_id=int(interface.get("master_id", 0xFD)),
+                rate_hz=max(self.rate_hz, self.zero_config.control_hz),
+                bitrate=int(interface.get("bitrate", 1_000_000)),
+                auto_configure=bool(interface.get("auto_configure", True)),
                 motor_configs=build_motor_configs(self.mappings, self.default_kd),
             )
 
@@ -171,17 +273,23 @@ class RS02HardwareBackend:
         if not self.live:
             return
         assert self.controller is not None
-        self._thread_error = None
-        self._thread = threading.Thread(target=self._run_controller, daemon=True)
-        self._thread.start()
-        self._wait_until_live_started(float(require_section(self.config, "safety").get("startup_timeout", 3.0)))
+        self.controller.start()
+        if self.zeroing_enabled:
+            targets = build_enabled_zero_targets(self.config)
+            if not targets:
+                self.controller.stop()
+                self._running = False
+                raise RuntimeError("RS02 zeroing requires at least one enabled motor")
+            result = drive_all_to_zero(self.controller, targets, self.zero_config)
+            if not result.ok:
+                self.controller.stop()
+                self._running = False
+                raise RuntimeError(f"RS02 zeroing failed: {result.reason} ({result.completed}/{result.total})")
+        self._update_live_feedback()
+        self.joint_pos = CROUCH_POSE.copy()
 
     def stop(self) -> None:
         self._running = False
-        if self.controller is not None:
-            self.controller.running.clear()
-        if self._thread and self._thread.is_alive():
-            self._thread.join(timeout=2.0)
         if self.controller is not None:
             self.controller.stop()
         self._raise_thread_error()
@@ -208,7 +316,9 @@ class RS02HardwareBackend:
             for joint_index, mapping in enumerate(self.mappings):
                 if not mapping.enabled:
                     continue
-                self.controller.set_motor(mapping.motor_id, self._joint_command_to_motor(mapping, joint_index, command))
+                motor_command = self._joint_command_to_motor(mapping, joint_index, command)
+                interface = self._interface_for_motor(mapping.motor_id)
+                self.controller.set_motor(interface, mapping.motor_id, **motor_command.__dict__)
 
     def get_state(self) -> dict[str, np.ndarray | float]:
         self._raise_thread_error()
@@ -243,11 +353,13 @@ class RS02HardwareBackend:
         mapping: JointMotorMapping,
         joint_index: int,
         command: MitJointCommand,
-    ) -> RS02MitCommand:
+    ) -> MitCommand:
         q_des = mapping.clamp_joint_angle(float(command.q_des[joint_index]))
-        return RS02MitCommand(
+        motor_angle = mapping.joint_to_motor_angle(q_des)
+        motor_angle = wrap_angle_near(motor_angle, float(self.motor_pos[joint_index]))
+        return MitCommand(
             torque=clamp(mapping.joint_to_motor_torque(float(command.tau_ff[joint_index])), -T_MAX, T_MAX),
-            angle=mapping.joint_to_motor_angle(q_des),
+            angle=motor_angle,
             speed=mapping.joint_to_motor_velocity(float(command.dq_des[joint_index])),
             kp=clamp(float(command.kp[joint_index]), 0.0, KP_MAX),
             kd=clamp(float(command.kd[joint_index]), 0.0, KD_MAX),
@@ -260,6 +372,8 @@ class RS02HardwareBackend:
         next_pos = self.joint_pos + alpha * (command.q_des - self.joint_pos)
         self.joint_vel = ((next_pos - self.joint_pos) / max(self.dt, 1.0e-6)).astype(np.float32)
         self.joint_pos = next_pos.astype(np.float32)
+        for index, mapping in enumerate(self.mappings):
+            self.motor_pos[index] = mapping.joint_to_motor_angle(float(self.joint_pos[index]))
         self.joint_tau = (
             command.kp * (command.q_des - self.joint_pos)
             + command.kd * (command.dq_des - self.joint_vel)
@@ -279,7 +393,9 @@ class RS02HardwareBackend:
 
     def _apply_feedback(self, index: int, mapping: JointMotorMapping, timed: TimedMotorFeedback) -> None:
         value = timed.value
-        self.joint_pos[index] = mapping.motor_to_joint_angle(value.angle)
+        self.motor_pos[index] = value.angle
+        wrapped_angle = wrap_angle_near(value.angle, mapping.zero_offset)
+        self.joint_pos[index] = mapping.motor_to_joint_angle(wrapped_angle)
         self.joint_vel[index] = mapping.motor_to_joint_velocity(value.speed)
         self.joint_tau[index] = mapping.motor_to_joint_torque(value.torque)
 
@@ -289,26 +405,14 @@ class RS02HardwareBackend:
         for mapping in self.mappings:
             if not mapping.enabled:
                 continue
-            self.controller.set_motor(mapping.motor_id, RS02MitCommand(kd=self.default_kd))
+            self.controller.set_motor(self._interface_for_motor(mapping.motor_id), mapping.motor_id, kd=self.default_kd)
 
-    def _run_controller(self) -> None:
-        assert self.controller is not None
-        try:
-            self.controller.start()
-        except BaseException as exc:
-            self._thread_error = exc
-            self._running = False
-            self.controller.running.clear()
-
-    def _wait_until_live_started(self, timeout: float) -> None:
-        assert self.controller is not None
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            self._raise_thread_error()
-            if self.controller.bus is not None and self.controller.running.is_set():
-                return
-            time.sleep(0.01)
-        raise TimeoutError("RS02 controller did not start before timeout")
+    def _interface_for_motor(self, motor_id: int) -> str:
+        motor_id = int(motor_id) & 0xFF
+        for channel in self.channels:
+            if motor_id in {int(value) & 0xFF for value in channel.motor_ids}:
+                return channel.interface
+        raise ValueError(f"Motor ID 0x{motor_id:02X} is not present in CANHub channels")
 
     def _raise_thread_error(self) -> None:
         if self._thread_error is not None:

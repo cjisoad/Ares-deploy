@@ -10,11 +10,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from sim.ares_mujoco_simulation import AresMuJoCoSimulation, DEFAULT_STAND, DT
+from sim.ares_mujoco_simulation import AresMuJoCoSimulation, DEFAULT_BASE_HEIGHT, DEFAULT_STAND, DT
 
 
 def main() -> None:
-    with AresMuJoCoSimulation(use_viewer=True, base_height=0.8) as sim:
+    with AresMuJoCoSimulation(use_viewer=True, base_height=DEFAULT_BASE_HEIGHT) as sim:
         kp = np.full(12, 80.0, dtype=np.float32)
         kd = np.full(12, 2.0, dtype=np.float32)
         q_des = DEFAULT_STAND.copy()

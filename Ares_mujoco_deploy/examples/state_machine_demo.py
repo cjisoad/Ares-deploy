@@ -9,28 +9,27 @@ import time
 from pathlib import Path
 
 import numpy as np
-import glfw
 import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from control.teleop import VelocityTeleop
+from control.teleop import KEY_A, KEY_D, KEY_E, KEY_Q, KEY_SPACE, KEY_W, KEY_X, VelocityTeleop
 from control.config import PositionControlCommand, PositionControlConfig
-from sim.ares_mujoco_simulation import AresMuJoCoSimulation, CROUCH_POSE, DT
-from sim.ares_state_machine import AresState, AresStateMachine, AresStateMachineConfig
+from control.rl_controller import DEFAULT_POLICY_PATH, RLControlConfig
+from sim.ares_constants import CROUCH_POSE, DT
 
 
 DEFAULT_CONFIG_PATH = ROOT / "config" / "state_machine.yaml"
 TELEOP_KEY_LABELS = {
-    glfw.KEY_W: "w",
-    glfw.KEY_X: "x",
-    glfw.KEY_A: "a",
-    glfw.KEY_D: "d",
-    glfw.KEY_Q: "q",
-    glfw.KEY_E: "e",
-    glfw.KEY_SPACE: "space",
+    KEY_W: "w",
+    KEY_X: "x",
+    KEY_A: "a",
+    KEY_D: "d",
+    KEY_Q: "q",
+    KEY_E: "e",
+    KEY_SPACE: "space",
 }
 
 
@@ -87,12 +86,20 @@ def stdin_worker(commands: queue.Queue[str]) -> None:
             commands.put(command)
 
 
-def position_command(state_machine: AresStateMachine) -> PositionControlCommand:
+def position_command(state_machine) -> PositionControlCommand:
     return PositionControlCommand(height=float(state_machine.position_controller.default_stance[2].mean()))
 
 
+def rl_command(teleop: VelocityTeleop) -> np.ndarray:
+    command = teleop.get_command()
+    return np.array(
+        [command.horizontal_velocity[0], command.horizontal_velocity[1], command.yaw_rate],
+        dtype=np.float32,
+    )
+
+
 def print_prompt() -> None:
-    print("命令：s 站立，p 位置控制，c 趴下，quit 退出。p 中 W/X 前后，A/D 左右，Q/E 转向，空格清零。")
+    print("命令：s 站立，m/damping 阻尼保持，p 位置控制，r RL控制，c 趴下，reset 重置仿真，quit 退出。p/r 中 W/X 前后，A/D 左右，Q/E 转向，空格清零。")
 
 
 def target_velocity_text(teleop: VelocityTeleop) -> str:
@@ -148,7 +155,7 @@ class PositionDebugLogger:
     def close(self) -> None:
         self.file.close()
 
-    def maybe_write(self, state_machine: AresStateMachine, state: dict[str, np.ndarray | float]) -> None:
+    def maybe_write(self, state_machine, state: dict[str, np.ndarray | float]) -> None:
         timestamp = float(state["time"])
         if timestamp - self.last_log_time < self.interval:
             return
@@ -195,6 +202,8 @@ class PositionDebugLogger:
 
 
 def main() -> None:
+    from sim.ares_state_machine import AresStateMachineConfig
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH, help="YAML config path.")
     parser.add_argument("--print-config", action="store_true", help="Print resolved YAML/CLI config and exit.")
@@ -204,10 +213,13 @@ def main() -> None:
     parser.add_argument("--crouch-duration", type=float, default=None)
     parser.add_argument("--kp", type=float, default=None)
     parser.add_argument("--kd", type=float, default=None)
+    parser.add_argument("--damping-kp", type=float, default=None)
+    parser.add_argument("--damping-kd", type=float, default=None)
     parser.add_argument("--no-viewer", action="store_true", default=None)
     parser.add_argument("--show-torque-overlay", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--auto-stand", action="store_true", default=None, help="Automatically request stand after INITIAL.")
     parser.add_argument("--auto-position", action="store_true", default=None, help="Automatically enter position mode after stand.")
+    parser.add_argument("--auto-rl", action="store_true", default=None, help="Automatically enter RL mode after stand.")
     parser.add_argument("--duration", type=float, default=None, help="Seconds to run; 0 means forever.")
     parser.add_argument("--position-kp", type=float, default=None)
     parser.add_argument("--position-kd", type=float, default=None)
@@ -231,6 +243,11 @@ def main() -> None:
     parser.add_argument("--max-tilt-compensation", type=float, default=None)
     parser.add_argument("--position-log", type=Path, default=None, help="CSV path for position-mode debug logging.")
     parser.add_argument("--log-interval", type=float, default=None)
+    parser.add_argument("--rl-policy", type=Path, default=None)
+    parser.add_argument("--rl-policy-dt", type=float, default=None)
+    parser.add_argument("--rl-kp", type=float, default=None)
+    parser.add_argument("--rl-kd", type=float, default=None)
+    parser.add_argument("--rl-action-clip", type=float, default=None)
     args = parser.parse_args()
     yaml_config = load_config(args.config)
 
@@ -247,6 +264,7 @@ def main() -> None:
     )
     auto_stand = cli_or_config(args, "auto_stand", yaml_config, "startup", "auto_stand", False)
     auto_position = cli_or_config(args, "auto_position", yaml_config, "startup", "auto_position", False)
+    auto_rl = cli_or_config(args, "auto_rl", yaml_config, "startup", "auto_rl", False)
     command_vx = cli_or_config(args, "command_vx", yaml_config, "startup", "command_vx", 0.0)
     command_vy = cli_or_config(args, "command_vy", yaml_config, "startup", "command_vy", 0.0)
     command_yaw_rate = cli_or_config(args, "command_yaw_rate", yaml_config, "startup", "command_yaw_rate", 0.0)
@@ -307,13 +325,26 @@ def main() -> None:
             0.4,
         ),
     )
+    rl_policy = args.rl_policy
+    if rl_policy is None:
+        rl_policy = optional_path(config_value(yaml_config, "rl_control", "policy_path", None)) or DEFAULT_POLICY_PATH
+    rl_config = RLControlConfig(
+        policy_path=rl_policy,
+        policy_dt=cli_or_config(args, "rl_policy_dt", yaml_config, "rl_control", "policy_dt", 0.02),
+        kp=cli_or_config(args, "rl_kp", yaml_config, "rl_control", "kp", 60.0),
+        kd=cli_or_config(args, "rl_kd", yaml_config, "rl_control", "kd", 6.0),
+        action_clip=cli_or_config(args, "rl_action_clip", yaml_config, "rl_control", "action_clip", 100.0),
+    )
     config = AresStateMachineConfig(
         drop_duration=cli_or_config(args, "drop_duration", yaml_config, "state_machine", "drop_duration", 2.0),
         stand_duration=cli_or_config(args, "stand_duration", yaml_config, "state_machine", "stand_duration", 3.0),
         crouch_duration=cli_or_config(args, "crouch_duration", yaml_config, "state_machine", "crouch_duration", 3.0),
         kp=cli_or_config(args, "kp", yaml_config, "state_machine", "kp", 45.0),
         kd=cli_or_config(args, "kd", yaml_config, "state_machine", "kd", 2.0),
+        damping_kp=cli_or_config(args, "damping_kp", yaml_config, "state_machine", "damping_kp", 25.0),
+        damping_kd=cli_or_config(args, "damping_kd", yaml_config, "state_machine", "damping_kd", 3.0),
         position=position_config,
+        rl=rl_config,
     )
     if args.print_config:
         resolved_config = {
@@ -331,6 +362,8 @@ def main() -> None:
                 "crouch_duration": config.crouch_duration,
                 "kp": config.kp,
                 "kd": config.kd,
+                "damping_kp": config.damping_kp,
+                "damping_kd": config.damping_kd,
             },
             "position_control": {
                 "kp": position_config.kp,
@@ -351,9 +384,17 @@ def main() -> None:
                 "tilt_compensation_gain": position_config.tilt_compensation_gain,
                 "max_tilt_compensation": position_config.max_tilt_compensation,
             },
+            "rl_control": {
+                "policy_path": str(rl_config.policy_path),
+                "policy_dt": rl_config.policy_dt,
+                "kp": rl_config.kp,
+                "kd": rl_config.kd,
+                "action_clip": rl_config.action_clip,
+            },
             "startup": {
                 "auto_stand": auto_stand,
                 "auto_position": auto_position,
+                "auto_rl": auto_rl,
                 "command_vx": command_vx,
                 "command_vy": command_vy,
                 "command_yaw_rate": command_yaw_rate,
@@ -365,6 +406,10 @@ def main() -> None:
         }
         print(yaml.safe_dump(resolved_config, sort_keys=False), end="")
         return
+
+    from sim.ares_mujoco_simulation import AresMuJoCoSimulation
+    from sim.ares_state_machine import AresState, AresStateMachine
+
     if command_vx != 0.0:
         teleop.set_forward_velocity(command_vx)
     if command_vy != 0.0:
@@ -395,9 +440,32 @@ def main() -> None:
             last_state = state_machine.state
             auto_stand_sent = False
             auto_position_sent = False
+            auto_rl_sent = False
             pending_position = False
+            pending_rl = False
             print("状态机已启动：先趴下自由下落，落地后进入 i。")
             print_prompt()
+
+            def reset_state_machine() -> None:
+                nonlocal state_machine
+                nonlocal last_state
+                nonlocal auto_stand_sent
+                nonlocal auto_position_sent
+                nonlocal auto_rl_sent
+                nonlocal pending_position
+                nonlocal pending_rl
+                sim.reset(CROUCH_POSE)
+                state_machine = AresStateMachine(sim, config)
+                last_state = state_machine.state
+                auto_stand_sent = False
+                auto_position_sent = False
+                auto_rl_sent = False
+                pending_position = False
+                pending_rl = False
+                teleop.set_zero()
+                print("-> reset")
+                print("状态：dropping")
+                print_target_velocity(teleop, "teleop clear")
 
             while sim.is_running() and (duration <= 0.0 or time.time() - start < duration):
                 while not commands.empty():
@@ -405,60 +473,89 @@ def main() -> None:
                     if command in ("quit", "exit"):
                         return
                     if command == "w":
-                        teleop.handle_key(glfw.KEY_W)
+                        teleop.handle_key(KEY_W)
                         print_target_velocity(teleop, "teleop w")
                         continue
                     if command == "x":
-                        teleop.handle_key(glfw.KEY_X)
+                        teleop.handle_key(KEY_X)
                         print_target_velocity(teleop, "teleop x")
                         continue
                     if command == "a":
-                        teleop.handle_key(glfw.KEY_A)
+                        teleop.handle_key(KEY_A)
                         print_target_velocity(teleop, "teleop a")
                         continue
                     if command == "d":
-                        teleop.handle_key(glfw.KEY_D)
+                        teleop.handle_key(KEY_D)
                         print_target_velocity(teleop, "teleop d")
                         continue
                     if command == "q":
-                        teleop.handle_key(glfw.KEY_Q)
+                        teleop.handle_key(KEY_Q)
                         print_target_velocity(teleop, "teleop q")
                         continue
                     if command == "e":
-                        teleop.handle_key(glfw.KEY_E)
+                        teleop.handle_key(KEY_E)
                         print_target_velocity(teleop, "teleop e")
                         continue
                     if command in ("space", "clear", "0"):
                         teleop.set_zero()
                         print_target_velocity(teleop, "teleop clear")
                         continue
+                    if command == "reset":
+                        reset_state_machine()
+                        continue
                     if command == "s":
                         if state_machine.request_stand():
                             pending_position = False
+                            pending_rl = False
                             teleop.set_zero()
                             print("-> s")
                             print_target_velocity(teleop, "teleop clear")
                         else:
                             print("当前不能进入 s。")
+                    elif command in ("m", "damping"):
+                        if state_machine.request_damping():
+                            pending_position = False
+                            pending_rl = False
+                            teleop.set_zero()
+                            print("-> damping")
+                            print_target_velocity(teleop, "teleop clear")
+                        else:
+                            print("当前不能进入 damping。")
                     elif command == "p":
                         if state_machine.request_position(position_command(state_machine)):
+                            pending_rl = False
                             print("-> p")
                         elif state_machine.state in (AresState.INITIAL, AresState.CROUCH):
                             if state_machine.request_stand():
                                 pending_position = True
+                                pending_rl = False
                                 print("-> s -> p")
                             else:
                                 print("当前不能进入 p。")
                         else:
                             print("p 需要先进入 s。")
+                    elif command == "r":
+                        if state_machine.request_rl(rl_command(teleop)):
+                            pending_position = False
+                            print("-> r")
+                        elif state_machine.state in (AresState.INITIAL, AresState.CROUCH):
+                            if state_machine.request_stand():
+                                pending_position = False
+                                pending_rl = True
+                                print("-> s -> r")
+                            else:
+                                print("当前不能进入 r。")
+                        else:
+                            print("r 需要先进入 s。")
                     elif command == "c":
                         state_machine.request_crouch()
                         pending_position = False
+                        pending_rl = False
                         teleop.set_zero()
                         print("-> c")
                         print_target_velocity(teleop, "teleop clear")
                     elif command:
-                        print("请输入 s、p、c、quit，或 p 状态下的 w/x/a/d/q/e/space。")
+                        print("请输入 s、m/damping、p、r、c、reset、quit，或 p/r 状态下的 w/x/a/d/q/e/space。")
 
                 if auto_stand and not auto_stand_sent and state_machine.state == AresState.INITIAL:
                     state_machine.request_stand()
@@ -470,10 +567,20 @@ def main() -> None:
                     pending_position = False
                     print("-> p")
 
+                if pending_rl and state_machine.state == AresState.STAND:
+                    state_machine.request_rl(rl_command(teleop))
+                    pending_rl = False
+                    print("-> r")
+
                 if auto_position and not auto_position_sent and state_machine.state == AresState.STAND:
                     state_machine.request_position(position_command(state_machine))
                     auto_position_sent = True
                     print("auto -> p")
+
+                if auto_rl and not auto_rl_sent and state_machine.state == AresState.STAND:
+                    state_machine.request_rl(rl_command(teleop))
+                    auto_rl_sent = True
+                    print("auto -> r")
 
                 if state_machine.state == AresState.POSITION:
                     teleop_cmd = teleop.get_command()
@@ -484,6 +591,8 @@ def main() -> None:
                             height=float(state_machine.position_controller.default_stance[2].mean()),
                         )
                     )
+                elif state_machine.state == AresState.RL:
+                    state_machine.set_rl_command(rl_command(teleop))
 
                 state = state_machine.step()
                 if logger is not None and state_machine.state == AresState.POSITION:
@@ -494,8 +603,12 @@ def main() -> None:
                         print("状态：i")
                     elif last_state == AresState.STAND:
                         print("状态：s")
+                    elif last_state == AresState.DAMPING:
+                        print("状态：damping")
                     elif last_state == AresState.POSITION:
                         print("状态：p")
+                    elif last_state == AresState.RL:
+                        print("状态：r")
                     elif last_state == AresState.CROUCHING:
                         print("状态：c...")
                     elif last_state == AresState.CROUCH:

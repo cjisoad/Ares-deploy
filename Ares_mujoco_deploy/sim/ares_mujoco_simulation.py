@@ -9,63 +9,20 @@ import mujoco
 import mujoco.viewer
 import numpy as np
 
-
-DT = 0.001
-DEFAULT_BASE_HEIGHT = 0.8
-DEFAULT_TORQUE_LIMIT = 17.0
-DEFAULT_BASE_QUAT = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+from sim.ares_constants import (
+    CROUCH_POSE,
+    DEFAULT_BASE_HEIGHT,
+    DEFAULT_BASE_QUAT,
+    DEFAULT_STAND,
+    DEFAULT_TORQUE_LIMIT,
+    DT,
+    JOINT_ORDER,
+    STAND_BASE_HEIGHT,
+    STAND_POSE,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = ROOT / "assets" / "Ares.xml"
-JOINT_ORDER = [
-    "lf_hip_base_joint",
-    "lf_thigh_hip_joint",
-    "lf_calf_thigh_joint",
-    "rf_hip_base_joint",
-    "rf_thigh_hip_joint",
-    "rf_calf_thigh_joint",
-    "lb_hip_base_joint",
-    "lb_thigh_hip_joint",
-    "lb_calf_thigh_joint",
-    "rb_hip_base_joint",
-    "rb_thigh_hip_joint",
-    "rb_calf_thigh_joint",
-]
-STAND_POSE = np.array(
-    [
-        0.10,
-        0.17,
-        0.04,
-        -0.02,
-        -0.25,
-        -0.04,
-        -0.05,
-        0.44,
-        -0.87,
-        0.16,
-        0.04,
-        0.25,
-    ],
-    dtype=np.float32,
-)
-CROUCH_POSE = np.array(
-    [
-        0.10,
-        -1.33,
-        0.60,
-        -0.02,
-        1.40,
-        -0.70,
-        -0.05,
-        -1.24,
-        -0.35,
-        0.16,
-        1.72,
-        -0.25,
-    ],
-    dtype=np.float32,
-)
-DEFAULT_STAND = STAND_POSE
 
 
 class AresMuJoCoSimulation:
@@ -142,12 +99,30 @@ class AresMuJoCoSimulation:
 
     def _set_initial_pose(self, joint_pos: np.ndarray) -> None:
         qpos = self.data.qpos.copy()
+        qpos[:] = 0.0
         qpos[2] = self.base_height
         qpos[3:7] = DEFAULT_BASE_QUAT
         qpos[7:19] = np.asarray(joint_pos, dtype=np.float32).reshape(self.dof_num)
         self.data.qpos[:] = qpos
         self.data.qvel[:] = 0
         mujoco.mj_forward(self.model, self.data)
+
+    def reset(self, joint_pos: np.ndarray | None = None) -> None:
+        """Reset physics state and command buffers to the startup pose."""
+        reset_joint_pos = self.initial_joint_pos if joint_pos is None else np.asarray(joint_pos, dtype=np.float32)
+        with self._viewer_lock():
+            self._set_initial_pose(reset_joint_pos)
+            self.kp_cmd[:] = 0.0
+            self.kd_cmd[:] = 0.0
+            self.pos_cmd[:] = reset_joint_pos.reshape(self.dof_num, 1)
+            self.vel_cmd[:] = 0.0
+            self.tau_ff[:] = 0.0
+            self.input_tq[:] = 0.0
+            self.data.ctrl[:] = 0.0
+            self.step_count = 0
+            self.timestamp = 0.0
+            self.last_print = 0.0
+            mujoco.mj_forward(self.model, self.data)
 
     def hold_base_pose(
         self,

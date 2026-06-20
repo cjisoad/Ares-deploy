@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 from robot_io.rs02.backend import RS02HardwareBackend
 from robot_io.rs02.config import load_rs02_config
+from sim.ares_constants import CROUCH_POSE
 
 
 DEFAULT_CONFIG_PATH = ROOT / "config" / "rs02_hardware.yaml"
@@ -45,7 +46,7 @@ def main() -> None:
         raise RuntimeError("Live RS02 output requires --i-understand-live-rs02")
 
     backend = RS02HardwareBackend(config, live=args.live)
-    q_des = np.zeros(backend.dof_num, dtype=np.float32)
+    q_des = CROUCH_POSE.copy()
     kp = np.full(backend.dof_num, args.kp, dtype=np.float32)
     kd = np.full(backend.dof_num, args.kd, dtype=np.float32)
     dq_des = np.zeros(backend.dof_num, dtype=np.float32)
