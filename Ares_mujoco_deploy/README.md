@@ -1,10 +1,38 @@
 # Ares MuJoCo 仿真仓库
 
-这是一个面向 Ares 机型的 MuJoCo Python 仿真仓库，当前功能链路只围绕 Ares 本体展开，不依赖旧的 Lite3 参考实现。
+这里包含 Ares 和轮足版 Ares2w 的 MuJoCo Python 仿真与控制示例。
+
+## Ares2w 闭链轮足仿真
+
+源模型来自 `dog-petg-cad-inertials-mjcf.zip`。`../model/Ares2w/` 保留原始 `robot.xml`、STL 网格和导出元数据，`scene.xml` 在此基础上加入地面和电机。Python 仿真入口将轮关节设为连续转动，将轮地碰撞近似为半径 37 mm、宽 20 mm 的圆柱，保留原 STL 外观和每条腿的 `connect` 闭链约束。
+
+在已安装 NumPy 和 MuJoCo 3.5 或更新版本的 Python 环境中运行如下命令。
+
+```bash
+cd /home/e980/Ares/Ares-deploy/Ares_mujoco_deploy
+python3 examples/ares2w_traditional_control_demo.py
+python3 examples/ares2w_traditional_control_demo.py --mode step --duration 8 --no-viewer
+python3 examples/ares2w_traditional_control_demo.py --mode roll --vx 0.25 --yaw-rate 0.3
+```
+
+- `step` 是默认的对角踏步模式。程序复用 Ares 的步态相位、支撑腿和摆动腿逻辑，以轮心为足端做闭链逆运动学。12 个腿电机采用限幅 PD 控制，驱动髋关节、大腿关节和闭链曲柄 `chain1`。小腿关节和连杆末端关节由闭链约束带动。踏步时支撑轮跟随轮速命令，摆动轮的目标转速为零。零速度命令时用仿真里程计抑制机身纵向和偏航漂移。
+- `roll` 保持腿部站姿，根据机身速度命令驱动轮子。`stand` 保持腿部站姿并将轮速目标设为零。
+- `--vx` 和 `--vy` 分别表示机身向前和向左的速度，单位为 m/s。`--yaw-rate` 表示绕机身向上轴的逆时针角速度，单位为 rad/s。各轮使用其位置处的速度在可滚动方向上的投影，轮速限幅为 25 rad/s。固定轮当前站姿的横移能力接近零，转向时实际偏航速度也受轮地侧滑影响。
+
+Python 接口如下。轮速和接触数组的顺序是 `FL, FR, RL, RR`。
+
+```python
+from sim.ares2w_simulation import Ares2wSimulation
+
+sim = Ares2wSimulation()
+sim.set_body_velocity(vx=0.25, vy=0.0, yaw_rate=0.0)
+for _ in range(1000):
+    sim.step("roll")
+```
 
 ## 仓库结构
 
-当前仓库的运行主链路是 `tools -> assets -> sim -> examples`。
+Ares 的运行链路是 `tools -> assets -> sim -> examples`。
 
 - `tools/`：模型转换脚本目录。
   - `convert_ares_urdf_to_mjcf.py` 会把 Ares 的 URDF 和网格资源转换成 MuJoCo 可加载的 MJCF 文件。

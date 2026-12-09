@@ -14,6 +14,11 @@
 - `Ares_mujoco_deploy/tools/`：模型转换工具，目前主要是 `convert_ares_urdf_to_mjcf.py`。
 - `archive/`：历史 Lite3 参考和第三方归档。当前 Ares 主线不依赖这里的代码。
 
+## Ares2w
+
+轮足版 Ares2w 的闭链 MJCF、STL 网格和仿真场景位于 [model/Ares2w](model/Ares2w)。
+传统控制演示支持自由机身原地踏步、站立和轮式滚动，运行方法见 [Ares2w 仿真](Ares_mujoco_deploy/README.md#ares2w-闭链轮足仿真)。
+
 ## 环境依赖
 
 建议使用 Python 3.10+。仓库目前没有集中维护 `requirements.txt`，代码实际使用的主要 Python 包如下：

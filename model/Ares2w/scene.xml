@@ -1,0 +1,40 @@
+<mujoco model="Ares2w">
+  <include file="robot.xml"/>
+  <option timestep="0.001" integrator="implicitfast" cone="elliptic" iterations="60"/>
+  <default>
+    <joint damping="0.06" armature="0.002"/>
+    <motor ctrllimited="true" ctrlrange="-10 10"/>
+  </default>
+  <statistic center="0 0 0.25" extent="1.3"/>
+  <visual>
+    <global azimuth="145" elevation="-18"/>
+    <headlight ambient="0.45 0.45 0.45"/>
+  </visual>
+  <asset>
+    <texture name="checker" type="2d" builtin="checker" width="256" height="256"
+             rgb1="0.22 0.30 0.40" rgb2="0.33 0.44 0.57"/>
+    <material name="ground" texture="checker" texrepeat="10 10" texuniform="true"/>
+  </asset>
+  <worldbody>
+    <light pos="0 0 2.5" dir="0 0 -1" directional="true"/>
+    <geom name="ground" type="plane" size="0 0 0.05" material="ground" friction="1 0.005 0.0001"/>
+  </worldbody>
+  <actuator>
+    <motor name="FL_hip" joint="FL_hip_joint"/>
+    <motor name="FL_thigh" joint="FL_thigh_joint"/>
+    <motor name="FL_chain1" joint="FL_chain1_joint"/>
+    <motor name="FR_hip" joint="FR_hip_joint"/>
+    <motor name="FR_thigh" joint="FR_thigh_joint"/>
+    <motor name="FR_chain1" joint="FR_chain1_joint"/>
+    <motor name="RL_hip" joint="RL_hip_joint"/>
+    <motor name="RL_thigh" joint="RL_thigh_joint"/>
+    <motor name="RL_chain1" joint="RL_chain1_joint"/>
+    <motor name="RR_hip" joint="RR_hip_joint"/>
+    <motor name="RR_thigh" joint="RR_thigh_joint"/>
+    <motor name="RR_chain1" joint="RR_chain1_joint"/>
+    <motor name="FL_wheel" joint="FL_w_joint" ctrlrange="-2 2"/>
+    <motor name="FR_wheel" joint="FR_w_joint" ctrlrange="-2 2"/>
+    <motor name="RL_wheel" joint="RL_w_joint" ctrlrange="-2 2"/>
+    <motor name="RR_wheel" joint="RR_w_joint" ctrlrange="-2 2"/>
+  </actuator>
+</mujoco>
